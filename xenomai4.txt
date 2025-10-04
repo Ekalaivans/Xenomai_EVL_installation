@@ -1,0 +1,197 @@
+Xenomai 4 Installation Guide for Linux
+This guide provides step-by-step instructions for installing Xenomai 4 on a Linux system by building the EVL core and the libevl library from source. The process involves building a Linux kernel with the EVL core and compiling the libevl user-space library. The instructions assume a general familiarity with Linux kernel compilation and software build processes.
+Prerequisites
+Before starting, ensure you have the following:
+
+A Linux system with administrative privileges.
+A GCC toolchain compatible with your target CPU architecture (e.g., for native builds or cross-compilation).
+Git installed to clone the source repositories.
+Meson and Ninja for building libevl (sudo apt install meson ninja-build on Debian-based systems or sudo dnf install meson ninja-build on Fedora-based systems).
+Kernel UAPI headers from a Linux kernel source tree aligned with the EVL core ABI (typically found in the kernel source or installed via a kernel-headers package).
+For cross-compilation (e.g., ARM), ensure the toolchain supports thread-local storage (TLS) and is not outdated.
+
+Step 1: Getting the Sources
+Clone the Xenomai 4 repositories containing the EVL core and libevl:
+git clone https://gitlab.com/xenomai/xenomai4/linux-evl.git
+git clone https://gitlab.com/xenomai/xenomai4/libevl.git
+
+
+The linux-evl repository contains the Linux kernel with the EVL core and Dovetail.
+The libevl repository contains the user-space library and utilities.
+
+Tip: Check the EVL development process on the Xenomai 4 GitLab page to choose the appropriate branch (e.g., stable or development) for your needs.
+Step 2: Building the EVL Core (Kernel)
+
+Navigate to the kernel source directory:
+cd linux-evl
+
+
+Configure the kernel:Use your preferred kernel configuration tool (e.g., make menuconfig, make xconfig, or make gconfig). In the configuration menu:
+
+Navigate to General setup > EVL configuration block.
+Enable CONFIG_EVL to activate the EVL core.
+Enable CONFIG_EVL_LATMUS and CONFIG_EVL_HECTIC for latency measurement and context-switching utilities.
+Optional: Adjust other EVL settings as needed (see table below for details). The default values are generally safe.
+
+Common EVL Configuration Options:
+
+
+
+Config Symbol
+Default
+Purpose
+
+
+
+CONFIG_EVL
+N
+Enable the EVL core
+
+
+CONFIG_EVL_LATMUS
+N
+Enable latency measurement utility
+
+
+CONFIG_EVL_HECTIC
+N
+Enable context-switching validation utility
+
+
+CONFIG_EVL_SCHED_QUOTA
+N
+Enable quota-based scheduling policy
+
+
+CONFIG_EVL_SCHED_TP
+N
+Enable time-partitioning scheduling policy
+
+
+CONFIG_EVL_COREMEM_SIZE
+2048
+Core memory heap size (KB)
+
+
+CONFIG_EVL_NR_THREADS
+256
+Maximum number of EVL threads
+
+
+CONFIG_EVL_DEBUG
+N
+Enable debug features
+
+
+For 32-bit application support on a 64-bit kernel (e.g., ARMv7 on arm64):
+
+Enable CONFIG_COMPAT and CONFIG_COMPAT_VDSO.
+Set CROSS_COMPILE_COMPAT to the 32-bit toolchain prefix (e.g., arm-linux-gnueabihf-).
+
+Example for arm64 with 32-bit compatibility:
+make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=arm-linux-gnueabihf- menuconfig
+
+
+Build the kernel:
+make -j$(nproc)
+
+
+Install the kernel:Install the kernel and modules to your system or a staging directory:
+sudo make modules_install install
+
+Tip: If you’re new to kernel building, refer to the Linux kernel documentation or build out-of-tree for easier iteration. For issues, contact the EVL mailing list.
+
+
+Step 3: Building libevl
+
+Install Meson and Ninja (if not already installed):
+sudo apt install meson ninja-build  # Debian/Ubuntu
+sudo dnf install meson ninja-build  # Fedora
+
+Alternatively, install Meson via pip:
+pip3 install meson
+
+
+Configure the build:Create a build directory and configure the build environment with Meson. Specify the path to the kernel UAPI headers (e.g., from the linux-evl source tree).
+For a native build:
+mkdir build-libevl && cd build-libevl
+meson setup -Dbuildtype=release -Dprefix=/opt/evl -Duapi=~/linux-evl ../libevl
+
+For a cross-compilation build (e.g., ARMv7):
+mkdir build-libevl && cd build-libevl
+meson setup --cross-file ../libevl/meson/arm-linux-gnueabihf -Dbuildtype=release -Dprefix=/usr/evl -Duapi=~/linux-evl ../libevl
+
+Common Meson Options:
+
+
+
+Option
+Description
+
+
+
+-Dbuildtype
+Build type: debug, debugoptimized, or release
+
+
+-Dprefix
+Installation path (e.g., /opt/evl)
+
+
+-Duapi
+Path to kernel UAPI headers (e.g., ~/linux-evl)
+
+
+--cross-file
+Cross-compilation file (e.g., arm-linux-gnueabihf)
+
+
+-Dinstall-uapi
+Install UAPI headers (default: true)
+
+
+
+Compile libevl:
+meson compile
+
+
+Install libevl:Install the library and utilities to the specified prefix or a staging directory:
+DESTDIR=/nfsroot/target ninja install  # For cross-compilation
+sudo ninja install                      # For native installation
+
+This installs libevl.so, libevl.a, and utilities like latmus, hectic, and evl to the target directory.
+
+
+Step 4: Testing the Installation
+
+Boot the EVL-enabled kernel:Ensure your system is running the newly built kernel. Update your bootloader configuration (e.g., GRUB) and reboot:
+sudo reboot
+
+
+Verify the EVL core:Check if the EVL core is active:
+cat /proc/xenomai/version
+
+
+Test with libevl utilities:Run the latmus utility to measure latency:
+/opt/evl/bin/latmus
+
+Run the hectic utility to validate context switching:
+/opt/evl/bin/hectic
+
+Ensure the utilities are in your PATH or specify the full path (e.g., /opt/evl/bin/ for native builds or the staging directory for cross-compilation).
+
+
+Troubleshooting
+
+Kernel build issues: Ensure CONFIG_EVL is enabled and dependencies are met. Check the EVL mailing list for support.
+libevl build issues: Verify the UAPI headers path and toolchain TLS support. Use a modern toolchain for ARM.
+Cross-compilation: Ensure the correct cross-file is used and the UAPI headers match the kernel ABI.
+
+Additional Notes
+
+The EVL core is already integrated into the linux-evl kernel source; no additional patches are required.
+For Raspberry Pi (64-bit) with 32-bit user-space (e.g., Raspbian), enable CONFIG_COMPAT and CONFIG_COMPAT_VDSO as described.
+Refer to the Meson documentation for advanced build options or cross-compilation settings.
+
+For further assistance, visit the Xenomai 4 GitLab repositories or contact the EVL mailing list.
+Last modified: Thu, 14 Aug 2025
